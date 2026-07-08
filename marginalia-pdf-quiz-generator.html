@@ -1,0 +1,960 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Marginalia — PDF Quiz Generator</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600;9..144,700&family=Inter:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<style>
+  :root{
+    --paper: #EFEEE5;
+    --paper-2: #E7E4D6;
+    --card: #FFFDF8;
+    --ink: #202A3B;
+    --ink-soft: #5B6472;
+    --ink-faint: #8A93A0;
+    --line: #D8D4C4;
+    --amber: #E8A23A;
+    --amber-ink: #7A4E0E;
+    --sage: #4B7A5C;
+    --sage-bg: #E4EEE6;
+    --brick: #C1543C;
+    --brick-bg: #F5E4DF;
+    --navy: #202A3B;
+    --radius: 14px;
+    --shadow-card: 0 1px 0 rgba(32,42,59,0.04), 0 12px 24px -14px rgba(32,42,59,0.25);
+    --font-display: 'Fraunces', serif;
+    --font-body: 'Inter', sans-serif;
+    --font-mono: 'IBM Plex Mono', monospace;
+  }
+  [data-theme="dark"]{
+    --paper: #171B22;
+    --paper-2: #1F2530;
+    --card: #1F2530;
+    --ink: #ECEAE1;
+    --ink-soft: #ABB2BF;
+    --ink-faint: #6E7684;
+    --line: #323A47;
+    --amber: #E8A23A;
+    --amber-ink: #F3C87E;
+    --sage: #6FAE85;
+    --sage-bg: #1D2E23;
+    --brick: #E1785F;
+    --brick-bg: #33211C;
+    --shadow-card: 0 1px 0 rgba(0,0,0,0.2), 0 16px 30px -16px rgba(0,0,0,0.6);
+  }
+  *{ box-sizing: border-box; }
+  html,body{ height:100%; }
+  body{
+    margin:0;
+    background: var(--paper);
+    color: var(--ink);
+    font-family: var(--font-body);
+    -webkit-font-smoothing: antialiased;
+    transition: background .3s ease, color .3s ease;
+  }
+  ::selection{ background: var(--amber); color: var(--navy); }
+  button{ font-family: inherit; }
+  .wrap{
+    max-width: 760px;
+    margin: 0 auto;
+    padding: 28px 20px 80px;
+    min-height: 100%;
+  }
+  .topbar{
+    display:flex; align-items:center; justify-content:space-between;
+    margin-bottom: 34px;
+  }
+  .brand{
+    display:flex; align-items:baseline; gap:10px;
+  }
+  .brand-mark{
+    font-family: var(--font-display);
+    font-weight:700; font-size: 22px; letter-spacing: -0.01em;
+  }
+  .brand-mark em{ color: var(--amber-ink); font-style: normal; }
+  .brand-tag{
+    font-family: var(--font-mono); font-size: 11px; letter-spacing: 0.08em;
+    color: var(--ink-faint); text-transform: uppercase;
+  }
+  .theme-toggle{
+    border: 1px solid var(--line); background: var(--card); color: var(--ink-soft);
+    width: 36px; height:36px; border-radius: 999px; cursor:pointer;
+    display:flex; align-items:center; justify-content:center; font-size: 15px;
+    transition: transform .15s ease, border-color .15s ease;
+  }
+  .theme-toggle:hover{ border-color: var(--amber); color: var(--ink); }
+  .theme-toggle:active{ transform: scale(0.92); }
+
+  .screen{ display:none; }
+  .screen.active{ display:block; animation: rise .35s ease both; }
+  @keyframes rise{ from{ opacity:0; transform: translateY(8px);} to{opacity:1; transform:none;} }
+
+  /* ---------- Upload screen ---------- */
+  .hero{
+    margin-bottom: 26px;
+  }
+  .eyebrow{
+    font-family: var(--font-mono); font-size: 11px; letter-spacing: .1em;
+    text-transform: uppercase; color: var(--amber-ink); margin-bottom: 10px;
+    display:flex; align-items:center; gap:8px;
+  }
+  .eyebrow::before{ content:""; width:16px; height:1px; background: var(--amber); display:inline-block; }
+  h1{
+    font-family: var(--font-display); font-weight:600; font-size: clamp(28px, 5vw, 38px);
+    line-height: 1.12; letter-spacing: -0.01em; margin: 0 0 12px;
+  }
+  .hero p{
+    color: var(--ink-soft); font-size: 15px; line-height: 1.6; max-width: 54ch; margin:0;
+  }
+
+  .dropzone{
+    position: relative;
+    margin-top: 26px;
+    border: 1.5px dashed var(--line);
+    border-radius: var(--radius);
+    background: var(--card);
+    padding: 34px 24px;
+    text-align:center;
+    cursor: pointer;
+    transition: border-color .2s ease, background .2s ease;
+  }
+  .dropzone::before{
+    content: "";
+    position: absolute; top: -8px; left: 22px;
+    width: 76px; height: 16px;
+    background: var(--paper-2);
+    border: 1.5px solid var(--line);
+    border-bottom: none;
+    border-radius: 6px 6px 0 0;
+  }
+  .dropzone.drag{ border-color: var(--amber); background: var(--sage-bg); }
+  .dropzone .dz-icon{
+    width:44px; height:44px; margin: 0 auto 14px; color: var(--amber-ink);
+  }
+  .dropzone h3{ margin: 0 0 6px; font-family: var(--font-display); font-size:18px; font-weight:600; }
+  .dropzone p{ margin:0; color: var(--ink-faint); font-size: 13px; }
+  .dropzone input{ display:none; }
+  .file-pill{
+    display:inline-flex; align-items:center; gap:8px; margin-top:14px;
+    background: var(--sage-bg); color: var(--sage); border: 1px solid var(--sage);
+    padding: 6px 12px; border-radius: 999px; font-size: 13px; font-family: var(--font-mono);
+  }
+
+  .settings{
+    margin-top: 30px; background: var(--card); border:1px solid var(--line);
+    border-radius: var(--radius); padding: 22px; box-shadow: var(--shadow-card);
+  }
+  .settings-row{ margin-bottom: 20px; }
+  .settings-row:last-child{ margin-bottom:0; }
+  .settings-label{
+    display:flex; justify-content:space-between; align-items:baseline;
+    font-size: 13px; font-weight:600; margin-bottom:10px;
+  }
+  .settings-label .val{ font-family: var(--font-mono); color: var(--amber-ink); font-weight:500; }
+  input[type="range"]{
+    -webkit-appearance:none; width:100%; height:4px; border-radius:2px;
+    background: var(--line); outline:none;
+  }
+  input[type="range"]::-webkit-slider-thumb{
+    -webkit-appearance:none; width:18px; height:18px; border-radius:50%;
+    background: var(--amber); border: 3px solid var(--card); box-shadow: 0 0 0 1px var(--amber);
+    cursor:pointer; margin-top:-7px;
+  }
+  .pill-group{ display:flex; gap:8px; flex-wrap:wrap; }
+  .pill{
+    border: 1px solid var(--line); background: var(--paper); color: var(--ink-soft);
+    padding: 8px 14px; border-radius: 999px; font-size: 13px; cursor:pointer;
+    transition: all .15s ease; user-select:none;
+  }
+  .pill.active{ background: var(--navy); color: #fff; border-color: var(--navy); }
+  [data-theme="dark"] .pill.active{ background: var(--amber); color:#1a1305; border-color: var(--amber); }
+  .pill:hover:not(.active){ border-color: var(--amber); color: var(--ink); }
+
+  .btn{
+    display:inline-flex; align-items:center; justify-content:center; gap:8px;
+    font-family: var(--font-body); font-weight:600; font-size:14.5px;
+    padding: 13px 22px; border-radius: 999px; border:none; cursor:pointer;
+    transition: transform .12s ease, box-shadow .12s ease, opacity .15s ease;
+  }
+  .btn-primary{ background: var(--navy); color:#fff; }
+  [data-theme="dark"] .btn-primary{ background: var(--amber); color:#1a1305; }
+  .btn-primary:hover:not(:disabled){ transform: translateY(-1px); box-shadow: 0 8px 18px -8px rgba(32,42,59,0.5); }
+  .btn-primary:disabled{ opacity:.4; cursor:not-allowed; }
+  .btn-ghost{ background: transparent; color: var(--ink-soft); border: 1px solid var(--line); }
+  .btn-ghost:hover{ border-color: var(--amber); color: var(--ink); }
+  .btn-row{ display:flex; gap:12px; margin-top:24px; flex-wrap:wrap; }
+  .btn-block{ width:100%; }
+
+  .note{ font-size: 12px; color: var(--ink-faint); margin-top:16px; line-height:1.6; }
+  .note b{ color: var(--ink-soft); }
+
+  /* ---------- Processing screen ---------- */
+  .proc-wrap{ text-align:center; padding: 40px 0; }
+  .proc-ring{
+    width:88px; height:88px; margin: 0 auto 26px; border-radius:50%;
+    background: conic-gradient(var(--amber) calc(var(--pct,0)*1%), var(--line) 0);
+    display:flex; align-items:center; justify-content:center;
+    transition: background .25s ease;
+  }
+  .proc-ring::after{
+    content: attr(data-pct); width:70px; height:70px; border-radius:50%;
+    background: var(--card); display:flex; align-items:center; justify-content:center;
+    font-family: var(--font-mono); font-size:15px; color: var(--ink);
+  }
+  .proc-steps{ list-style:none; padding:0; margin: 0 auto; max-width:320px; text-align:left; }
+  .proc-steps li{
+    display:flex; align-items:center; gap:10px; padding: 8px 0; font-size:13.5px;
+    color: var(--ink-faint); font-family: var(--font-mono);
+  }
+  .proc-steps li.done{ color: var(--sage); }
+  .proc-steps li.active{ color: var(--ink); }
+  .proc-steps li .dot{ width:7px; height:7px; border-radius:50%; background: var(--line); flex:none; }
+  .proc-steps li.done .dot{ background: var(--sage); }
+  .proc-steps li.active .dot{ background: var(--amber); animation: pulse 1s ease-in-out infinite; }
+  @keyframes pulse{ 0%,100%{ opacity:1; } 50%{ opacity:.35; } }
+
+  /* ---------- Quiz screen ---------- */
+  .quiz-head{
+    display:flex; align-items:center; justify-content:space-between; margin-bottom: 18px;
+    font-family: var(--font-mono); font-size: 12.5px; color: var(--ink-faint);
+  }
+  .quiz-progress{ display:flex; gap:5px; }
+  .quiz-progress span{
+    width: 18px; height:5px; border-radius:3px; background: var(--line);
+  }
+  .quiz-progress span.done{ background: var(--amber); }
+  .quiz-progress span.current{ background: var(--navy); }
+  [data-theme="dark"] .quiz-progress span.current{ background: var(--amber); }
+
+  .index-card{
+    position:relative; background: var(--card); border:1px solid var(--line);
+    border-radius: var(--radius); padding: 34px 28px 28px; box-shadow: var(--shadow-card);
+    overflow:hidden;
+  }
+  .index-card::before{
+    content:""; position:absolute; top:-1px; left:0; right:0; height:14px;
+    background-image: radial-gradient(circle at 10px 7px, var(--paper) 6px, transparent 6.5px);
+    background-size: 24px 14px; background-repeat: repeat-x;
+  }
+  .index-card::after{
+    content:""; position:absolute; top:14px; left:0; right:0; height:1px; background: var(--line);
+  }
+  .q-meta{
+    font-family: var(--font-mono); font-size: 11.5px; letter-spacing:.06em;
+    color: var(--amber-ink); text-transform:uppercase; margin: 14px 0 14px;
+  }
+  .q-prompt{
+    font-family: var(--font-display); font-size: clamp(18px, 3vw, 21px); font-weight:500;
+    line-height:1.5; margin: 0 0 24px;
+  }
+  .q-prompt .blank{
+    display:inline-block; min-width: 90px; border-bottom: 2px solid var(--amber);
+    color: var(--amber-ink); font-weight:600; text-align:center;
+  }
+  .q-source{
+    font-family: var(--font-mono); font-size: 11px; color: var(--ink-faint); margin: -14px 0 20px;
+  }
+  .options{ display:grid; gap:10px; }
+  .opt{
+    text-align:left; display:flex; align-items:center; gap:12px;
+    border:1px solid var(--line); background: var(--paper); border-radius:10px;
+    padding: 13px 16px; cursor:pointer; font-size:14.5px; color: var(--ink);
+    transition: all .12s ease;
+  }
+  .opt .key{
+    font-family: var(--font-mono); font-size:12px; color: var(--ink-faint);
+    width:20px; height:20px; border:1px solid var(--line); border-radius:5px;
+    display:flex; align-items:center; justify-content:center; flex:none;
+  }
+  .opt:hover:not(.locked){ border-color: var(--amber); }
+  .opt.selected{ border-color: var(--navy); background: var(--paper-2); }
+  .opt.correct{ border-color: var(--sage); background: var(--sage-bg); color: var(--sage); }
+  .opt.correct .key{ background: var(--sage); color:#fff; border-color: var(--sage); }
+  .opt.wrong{ border-color: var(--brick); background: var(--brick-bg); color: var(--brick); }
+  .opt.wrong .key{ background: var(--brick); color:#fff; border-color: var(--brick); }
+  .opt.locked{ cursor:default; }
+
+  .tf-row{ display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+  .tf-row .opt{ justify-content:center; text-align:center; font-weight:600; padding:18px; }
+
+  .q-foot{ display:flex; justify-content:space-between; align-items:center; margin-top:26px; }
+  .hint{ font-size:12px; color: var(--ink-faint); font-family: var(--font-mono); }
+
+  /* ---------- Results screen ---------- */
+  .score-card{
+    text-align:center; background: var(--card); border:1px solid var(--line);
+    border-radius: var(--radius); padding: 34px 24px; box-shadow: var(--shadow-card); margin-bottom:24px;
+  }
+  .score-ring{
+    width:120px; height:120px; margin: 0 auto 18px; border-radius:50%;
+    background: conic-gradient(var(--sage) calc(var(--pct,0)*1%), var(--line) 0);
+    display:flex; align-items:center; justify-content:center;
+  }
+  .score-ring::after{
+    content: attr(data-label); width:98px; height:98px; border-radius:50%;
+    background: var(--card); display:flex; align-items:center; justify-content:center;
+    font-family: var(--font-display); font-size:24px; font-weight:600;
+  }
+  .score-card h2{ font-family: var(--font-display); margin: 4px 0 6px; font-size:20px; }
+  .score-card p{ color: var(--ink-soft); font-size:13.5px; margin:0; }
+
+  .review-item{
+    background: var(--card); border:1px solid var(--line); border-radius:12px;
+    padding:18px 18px; margin-bottom:12px;
+  }
+  .review-item .rmeta{
+    display:flex; justify-content:space-between; align-items:center; margin-bottom:8px;
+    font-family: var(--font-mono); font-size:11px; color: var(--ink-faint); text-transform:uppercase;
+  }
+  .rmeta .tag{ padding:2px 8px; border-radius:999px; font-weight:600; }
+  .rmeta .tag.ok{ background: var(--sage-bg); color: var(--sage); }
+  .rmeta .tag.bad{ background: var(--brick-bg); color: var(--brick); }
+  .review-item .rq{ font-size:14.5px; line-height:1.6; margin-bottom:8px; }
+  .review-item .ra{ font-size:13px; color: var(--ink-soft); }
+  .review-item .ra b{ color: var(--sage); }
+  .review-item .ra .wrong-ans{ color: var(--brick); text-decoration: line-through; }
+
+  footer.credit{
+    text-align:center; margin-top:40px; font-family: var(--font-mono);
+    font-size:11px; color: var(--ink-faint);
+  }
+
+  @media (max-width: 480px){
+    .wrap{ padding: 20px 14px 60px; }
+    .tf-row{ grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body data-theme="light">
+<div class="wrap">
+
+  <div class="topbar">
+    <div class="brand">
+      <span class="brand-mark">margin<em>alia</em></span>
+    </div>
+    <button class="theme-toggle" id="themeToggle" title="Toggle theme" aria-label="Toggle dark mode">☾</button>
+  </div>
+
+  <!-- SCREEN 1: UPLOAD -->
+  <section class="screen active" id="screen-upload">
+    <div class="hero">
+      <div class="eyebrow">Offline quiz generator</div>
+      <h1>Turn any PDF into a quiz —<br>right here in your browser.</h1>
+      <p>Drop in a PDF and marginalia reads it, pulls out the key terms and sentences, and writes multiple-choice and true/false questions on the spot. No API key, no account, no upload to a server — every bit of the work happens on your machine.</p>
+    </div>
+
+    <div class="dropzone" id="dropzone">
+      <svg class="dz-icon" viewBox="0 0 48 48" fill="none" xmlns="http://www.w3.org/2000/svg">
+        <path d="M14 6h13l9 9v27a2 2 0 0 1-2 2H14a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+        <path d="M27 6v9h9" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/>
+        <path d="M24 22v12M19 27l5-5 5 5" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+      </svg>
+      <h3 id="dzTitle">Drop your PDF here</h3>
+      <p id="dzSub">or click to browse — text stays on this device</p>
+      <input type="file" id="fileInput" accept="application/pdf">
+    </div>
+    <div id="filePillWrap"></div>
+
+    <div class="settings">
+      <div class="settings-row">
+        <div class="settings-label"><span>Number of questions</span><span class="val" id="qCountVal">10</span></div>
+        <input type="range" id="qCount" min="5" max="25" value="10" step="1">
+      </div>
+      <div class="settings-row">
+        <div class="settings-label"><span>Question types</span></div>
+        <div class="pill-group" id="typeGroup">
+          <div class="pill active" data-type="mixed">Mixed</div>
+          <div class="pill" data-type="mcq">Multiple choice only</div>
+          <div class="pill" data-type="tf">True / False only</div>
+        </div>
+      </div>
+      <div class="settings-row">
+        <div class="settings-label"><span>Difficulty</span></div>
+        <div class="pill-group" id="diffGroup">
+          <div class="pill" data-diff="easy">Easy</div>
+          <div class="pill active" data-diff="medium">Medium</div>
+          <div class="pill" data-diff="hard">Hard</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="btn-row">
+      <button class="btn btn-primary btn-block" id="generateBtn" disabled>Generate quiz</button>
+    </div>
+    <p class="note" id="statusNote"><b>How it works:</b> marginalia uses pdf.js to read the text layer of your PDF, scores sentences and terms by frequency and structure, then assembles fill-in-the-blank and true/false questions with a small local algorithm — no language model, no network calls with your document's content. Scanned PDFs without a text layer won't work since there's no text to read.</p>
+  </section>
+
+  <!-- SCREEN 2: PROCESSING -->
+  <section class="screen" id="screen-processing">
+    <div class="proc-wrap">
+      <div class="proc-ring" id="procRing" data-pct="0%"></div>
+      <ul class="proc-steps" id="procSteps">
+        <li data-step="read"><span class="dot"></span> Reading pages</li>
+        <li data-step="extract"><span class="dot"></span> Extracting sentences</li>
+        <li data-step="terms"><span class="dot"></span> Scoring key terms</li>
+        <li data-step="build"><span class="dot"></span> Writing questions</li>
+      </ul>
+    </div>
+  </section>
+
+  <!-- SCREEN 3: QUIZ -->
+  <section class="screen" id="screen-quiz">
+    <div class="quiz-head">
+      <span id="quizCounter">Question 1 / 10</span>
+      <div class="quiz-progress" id="quizProgress"></div>
+      <span id="quizScore">Score 0</span>
+    </div>
+    <div class="index-card">
+      <div class="q-meta" id="qMeta">Q01 · FILL IN THE BLANK</div>
+      <div class="q-source" id="qSource"></div>
+      <div class="q-prompt" id="qPrompt"></div>
+      <div class="options" id="qOptions"></div>
+      <div class="q-foot">
+        <span class="hint">Tap an answer, or press 1–4</span>
+        <button class="btn btn-primary" id="nextBtn" disabled>Next question</button>
+      </div>
+    </div>
+  </section>
+
+  <!-- SCREEN 4: RESULTS -->
+  <section class="screen" id="screen-results">
+    <div class="score-card">
+      <div class="score-ring" id="scoreRing" data-label="0%"></div>
+      <h2 id="scoreHeadline">Nicely done</h2>
+      <p id="scoreSub">You got 0 of 0 right.</p>
+    </div>
+    <div id="reviewList"></div>
+    <div class="btn-row">
+      <button class="btn btn-primary" id="retakeBtn">Retake this quiz</button>
+      <button class="btn btn-ghost" id="newPdfBtn">Use a different PDF</button>
+    </div>
+  </section>
+
+  <footer class="credit">marginalia · runs entirely in your browser</footer>
+</div>
+
+<script>
+(function(){
+  "use strict";
+
+  /* ---------------- Theme ---------------- */
+  const themeToggle = document.getElementById('themeToggle');
+  themeToggle.addEventListener('click', ()=>{
+    const cur = document.body.getAttribute('data-theme');
+    const next = cur === 'dark' ? 'light' : 'dark';
+    document.body.setAttribute('data-theme', next);
+    themeToggle.textContent = next === 'dark' ? '☀' : '☾';
+  });
+
+  /* ---------------- pdf.js setup ---------------- */
+  if (window['pdfjsLib']) {
+    pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+  }
+
+  /* ---------------- Screen management ---------------- */
+  function showScreen(id){
+    document.querySelectorAll('.screen').forEach(s=>s.classList.remove('active'));
+    document.getElementById(id).classList.add('active');
+  }
+
+  /* ---------------- State ---------------- */
+  const state = {
+    file: null,
+    sentences: [],      // {text, page}
+    freq: new Map(),     // lowercase term -> count
+    termPool: [],         // {display, lower, kind} kind: 'proper'|'number'|'common'
+    qCount: 10,
+    typeMode: 'mixed',
+    difficulty: 'medium',
+    quiz: [],
+    current: 0,
+    score: 0,
+    answers: []
+  };
+
+  /* ---------------- Upload UI ---------------- */
+  const dropzone = document.getElementById('dropzone');
+  const fileInput = document.getElementById('fileInput');
+  const generateBtn = document.getElementById('generateBtn');
+  const filePillWrap = document.getElementById('filePillWrap');
+  const dzTitle = document.getElementById('dzTitle');
+  const dzSub = document.getElementById('dzSub');
+
+  dropzone.addEventListener('click', ()=> fileInput.click());
+  dropzone.addEventListener('dragover', e=>{ e.preventDefault(); dropzone.classList.add('drag'); });
+  dropzone.addEventListener('dragleave', ()=> dropzone.classList.remove('drag'));
+  dropzone.addEventListener('drop', e=>{
+    e.preventDefault(); dropzone.classList.remove('drag');
+    if (e.dataTransfer.files && e.dataTransfer.files[0]) handleFile(e.dataTransfer.files[0]);
+  });
+  fileInput.addEventListener('change', e=>{
+    if (e.target.files && e.target.files[0]) handleFile(e.target.files[0]);
+  });
+
+  function handleFile(file){
+    if (file.type !== 'application/pdf' && !file.name.toLowerCase().endsWith('.pdf')){
+      alert('Please choose a PDF file.');
+      return;
+    }
+    state.file = file;
+    dzTitle.textContent = 'Ready to read';
+    dzSub.textContent = 'Click to choose a different file';
+    filePillWrap.innerHTML = '<div class="file-pill">📄 ' + escapeHtml(file.name) + '</div>';
+    generateBtn.disabled = false;
+  }
+
+  document.getElementById('qCount').addEventListener('input', e=>{
+    state.qCount = parseInt(e.target.value, 10);
+    document.getElementById('qCountVal').textContent = state.qCount;
+  });
+
+  document.getElementById('typeGroup').addEventListener('click', e=>{
+    const pill = e.target.closest('.pill'); if(!pill) return;
+    document.querySelectorAll('#typeGroup .pill').forEach(p=>p.classList.remove('active'));
+    pill.classList.add('active');
+    state.typeMode = pill.dataset.type;
+  });
+  document.getElementById('diffGroup').addEventListener('click', e=>{
+    const pill = e.target.closest('.pill'); if(!pill) return;
+    document.querySelectorAll('#diffGroup .pill').forEach(p=>p.classList.remove('active'));
+    pill.classList.add('active');
+    state.difficulty = pill.dataset.diff;
+  });
+
+  generateBtn.addEventListener('click', startProcessing);
+
+  /* ---------------- Processing / PDF parsing ---------------- */
+  const procRing = document.getElementById('procRing');
+  const procSteps = document.getElementById('procSteps');
+
+  function setProgress(pct){
+    procRing.style.setProperty('--pct', pct);
+    procRing.setAttribute('data-pct', Math.round(pct) + '%');
+  }
+  function setStep(name, status){
+    const li = procSteps.querySelector('[data-step="'+name+'"]');
+    if(!li) return;
+    li.classList.remove('done','active');
+    if(status) li.classList.add(status);
+  }
+
+  async function startProcessing(){
+    showScreen('screen-processing');
+    setProgress(0);
+    ['read','extract','terms','build'].forEach(s=>setStep(s,null));
+    setStep('read','active');
+
+    try{
+      const buf = await state.file.arrayBuffer();
+      const pdf = await pdfjsLib.getDocument({data: buf}).promise;
+      let fullPages = [];
+      for(let i=1;i<=pdf.numPages;i++){
+        const page = await pdf.getPage(i);
+        const content = await page.getTextContent();
+        const text = content.items.map(it=>it.str).join(' ');
+        fullPages.push({page:i, text});
+        setProgress( (i/pdf.numPages) * 35 );
+      }
+      setStep('read','done'); setStep('extract','active');
+
+      const sentences = extractSentences(fullPages);
+      state.sentences = sentences;
+      setProgress(55);
+
+      if (sentences.length < 6 || totalWordCount(fullPages) < 120){
+        setStep('extract','done');
+        showNoTextWarning();
+        return;
+      }
+      setStep('extract','done'); setStep('terms','active');
+      await sleep(120);
+
+      const {freq, termPool} = buildTermPool(sentences);
+      state.freq = freq; state.termPool = termPool;
+      setProgress(80);
+      setStep('terms','done'); setStep('build','active');
+      await sleep(120);
+
+      const quiz = buildQuiz(sentences, freq, termPool, state.qCount, state.typeMode, state.difficulty);
+      if (quiz.length === 0){
+        setStep('build','done');
+        showNoTextWarning();
+        return;
+      }
+      state.quiz = quiz;
+      setProgress(100);
+      setStep('build','done');
+      await sleep(250);
+      launchQuiz();
+    }catch(err){
+      console.error(err);
+      setProgress(100);
+      alert('Could not read that PDF (' + (err && err.message ? err.message : 'unknown error') + '). Try a different file, or a version exported with a real text layer.');
+      showScreen('screen-upload');
+    }
+  }
+
+  function showNoTextWarning(){
+    alert("This PDF doesn't have enough readable text to build a quiz. It may be a scanned document without a text layer — marginalia can't run OCR, so try a text-based PDF instead.");
+    showScreen('screen-upload');
+  }
+
+  function sleep(ms){ return new Promise(r=>setTimeout(r,ms)); }
+  function totalWordCount(pages){ return pages.reduce((n,p)=> n + (p.text.match(/\S+/g)||[]).length, 0); }
+
+  /* ---------------- Text processing ---------------- */
+  const STOPWORDS = new Set(("the a an and or but if then else when at by for with about against between into "+
+    "through during before after above below to from up down in out on off over under again further once here "+
+    "there all any both each few more most other some such no nor not only own same so than too very s t can will "+
+    "just don should now is are was were be been being have has had having do does did doing would could might must "+
+    "shall this that these those i you he she it we they them his her its our their of as also which who whom what "+
+    "where why how because while although however thus therefore its it's per per-cent percent one two three per").split(' '));
+
+  function escapeHtml(str){
+    return String(str).replace(/[&<>"']/g, m=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+  }
+
+  function extractSentences(pages){
+    const out = [];
+    pages.forEach(({page, text})=>{
+      const clean = text.replace(/\s+/g,' ').replace(/-\s+/g,'').trim();
+      const raw = clean.match(/[^.!?]+[.!?]+(?:\s+|$)/g) || [];
+      raw.forEach(s=>{
+        const t = s.trim();
+        const wc = (t.match(/\S+/g)||[]).length;
+        if (wc >= 7 && wc <= 34 && /[A-Za-z]/.test(t)){
+          out.push({text: t, page});
+        }
+      });
+    });
+    return out;
+  }
+
+  function tokenize(s){
+    return s.match(/[A-Za-z][A-Za-z'-]{2,}|\d{1,4}(?:\.\d+)?/g) || [];
+  }
+
+  function buildTermPool(sentences){
+    const freq = new Map();      // lowercase -> count
+    const display = new Map();   // lowercase -> best-cased display form
+    sentences.forEach(({text})=>{
+      const words = text.split(/\s+/);
+      words.forEach((raw, idx)=>{
+        const m = raw.match(/^[A-Za-z][A-Za-z'-]{2,}|^\d{1,4}(?:\.\d+)?/);
+        if(!m) return;
+        const w = m[0];
+        const lw = w.toLowerCase();
+        if (STOPWORDS.has(lw)) return;
+        if (/^\d+(\.\d+)?$/.test(w)) {
+          freq.set(lw, (freq.get(lw)||0)+1);
+          if(!display.has(lw)) display.set(lw, w);
+          return;
+        }
+        if (w.length < 4) return;
+        freq.set(lw, (freq.get(lw)||0)+1);
+        const isCapMid = idx > 0 && /^[A-Z]/.test(w);
+        if (!display.has(lw) || isCapMid) display.set(lw, isCapMid ? w : (display.get(lw)||w));
+      });
+    });
+
+    const termPool = [];
+    freq.forEach((count, lw)=>{
+      const disp = display.get(lw) || lw;
+      const isNumber = /^\d/.test(disp);
+      const isProper = !isNumber && /^[A-Z]/.test(disp);
+      termPool.push({ lower: lw, display: disp, count, kind: isNumber ? 'number' : (isProper ? 'proper' : 'common') });
+    });
+    return { freq, termPool };
+  }
+
+  function scoreTermInSentence(word, idx, freq){
+    const lw = word.toLowerCase();
+    if (STOPWORDS.has(lw) || word.length < 4) return -1;
+    let score = (freq.get(lw)||0);
+    if (idx > 0 && /^[A-Z]/.test(word)) score += 3;
+    if (/^\d/.test(word)) score += 2;
+    score += Math.min(word.length, 12) * 0.15;
+    return score;
+  }
+
+  function pickAnswerForSentence(sentence, freq){
+    const words = sentence.split(/\s+/);
+    let best = null, bestScore = -1, bestIdx = -1;
+    words.forEach((raw, idx)=>{
+      const m = raw.match(/^[A-Za-z][A-Za-z'-]{2,}|^\d{1,4}(?:\.\d+)?/);
+      if(!m) return;
+      const w = m[0];
+      const s = scoreTermInSentence(w, idx, freq);
+      if (s > bestScore){ bestScore = s; best = w; bestIdx = idx; }
+    });
+    if (!best || bestScore < 1) return null;
+    return { word: best, index: bestIdx };
+  }
+
+  function sameKind(display){
+    if (/^\d/.test(display)) return 'number';
+    if (/^[A-Z]/.test(display)) return 'proper';
+    return 'common';
+  }
+
+  function pickDistractors(answerDisplay, termPool, difficulty, howMany){
+    const kind = sameKind(answerDisplay);
+    const lowerAns = answerDisplay.toLowerCase();
+    let pool = termPool.filter(t => t.lower !== lowerAns);
+    let sameKindPool = pool.filter(t => t.kind === kind);
+    let candidates = sameKindPool.length >= howMany ? sameKindPool : pool;
+
+    if (difficulty === 'hard'){
+      candidates = candidates.slice().sort((a,b)=>{
+        const da = Math.abs(a.display.length - answerDisplay.length);
+        const db = Math.abs(b.display.length - answerDisplay.length);
+        return da - db;
+      });
+      candidates = candidates.slice(0, Math.max(howMany*3, 12));
+    } else if (difficulty === 'easy'){
+      candidates = candidates.slice().sort((a,b)=> b.count - a.count);
+    }
+
+    const shuffled = shuffle(candidates.slice());
+    const picked = [];
+    const seen = new Set([lowerAns]);
+    for (const c of shuffled){
+      if (picked.length >= howMany) break;
+      if (seen.has(c.lower)) continue;
+      seen.add(c.lower);
+      picked.push(c.display);
+    }
+    // fallback filler if not enough unique terms in the doc
+    let i = 1;
+    while (picked.length < howMany){
+      picked.push(answerDisplay + '·' + i);
+      i++;
+    }
+    return picked;
+  }
+
+  function shuffle(arr){
+    for (let i = arr.length - 1; i > 0; i--){
+      const j = Math.floor(Math.random() * (i+1));
+      [arr[i], arr[j]] = [arr[j], arr[i]];
+    }
+    return arr;
+  }
+
+  function buildQuiz(sentences, freq, termPool, count, typeMode, difficulty){
+    const pool = shuffle(sentences.slice()).filter(s => s.text.split(/\s+/).length >= 7);
+    const questions = [];
+    const usedSentences = new Set();
+    const optionCount = difficulty === 'easy' ? 3 : 4;
+
+    for (const s of pool){
+      if (questions.length >= count) break;
+      if (usedSentences.has(s.text)) continue;
+      const pick = pickAnswerForSentence(s.text, freq);
+      if (!pick) continue;
+
+      let type = typeMode;
+      if (typeMode === 'mixed') type = Math.random() < 0.65 ? 'mcq' : 'tf';
+
+      if (type === 'mcq'){
+        const distractors = pickDistractors(pick.word, termPool, difficulty, optionCount - 1);
+        const options = shuffle([pick.word, ...distractors]);
+        const words = s.text.split(/\s+/);
+        words[pick.index] = '___BLANK___';
+        questions.push({
+          type: 'mcq',
+          page: s.page,
+          displayWords: words,
+          answer: pick.word,
+          options
+        });
+        usedSentences.add(s.text);
+      } else {
+        const makeFalse = Math.random() < 0.5;
+        let displayWords = s.text.split(/\s+/);
+        let truth = true;
+        if (makeFalse){
+          const distractors = pickDistractors(pick.word, termPool, difficulty, 1);
+          if (distractors[0]){
+            displayWords[pick.index] = distractors[0];
+            truth = false;
+          }
+        }
+        questions.push({
+          type: 'tf',
+          page: s.page,
+          displayWords,
+          truth
+        });
+        usedSentences.add(s.text);
+      }
+    }
+    return questions.slice(0, count);
+  }
+
+  /* ---------------- Quiz runtime ---------------- */
+  const quizCounter = document.getElementById('quizCounter');
+  const quizProgress = document.getElementById('quizProgress');
+  const quizScore = document.getElementById('quizScore');
+  const qMeta = document.getElementById('qMeta');
+  const qSource = document.getElementById('qSource');
+  const qPrompt = document.getElementById('qPrompt');
+  const qOptions = document.getElementById('qOptions');
+  const nextBtn = document.getElementById('nextBtn');
+
+  function launchQuiz(){
+    state.current = 0; state.score = 0; state.answers = [];
+    quizProgress.innerHTML = state.quiz.map(()=> '<span></span>').join('');
+    showScreen('screen-quiz');
+    renderQuestion();
+  }
+
+  function renderQuestion(){
+    const q = state.quiz[state.current];
+    nextBtn.disabled = true;
+    quizCounter.textContent = 'Question ' + (state.current+1) + ' / ' + state.quiz.length;
+    quizScore.textContent = 'Score ' + state.score;
+    const dots = quizProgress.children;
+    for (let i=0;i<dots.length;i++){
+      dots[i].className = i < state.current ? 'done' : (i === state.current ? 'current' : '');
+    }
+    qMeta.textContent = 'Q' + String(state.current+1).padStart(2,'0') + ' · ' + (q.type === 'mcq' ? 'FILL IN THE BLANK' : 'TRUE OR FALSE');
+    qSource.textContent = 'from page ' + q.page;
+
+    const sentenceHtml = q.displayWords.map(w=>{
+      if (w === '___BLANK___') return '<span class="blank">?????</span>';
+      return escapeHtml(w);
+    }).join(' ');
+    qPrompt.innerHTML = sentenceHtml;
+
+    qOptions.innerHTML = '';
+    if (q.type === 'mcq'){
+      qOptions.className = 'options';
+      q.options.forEach((opt, i)=>{
+        const div = document.createElement('div');
+        div.className = 'opt';
+        div.innerHTML = '<span class="key">'+(i+1)+'</span><span>'+escapeHtml(opt)+'</span>';
+        div.addEventListener('click', ()=> selectOption(div, opt, opt === q.answer, q.answer));
+        qOptions.appendChild(div);
+      });
+    } else {
+      qOptions.className = 'options tf-row';
+      ['True','False'].forEach((label, i)=>{
+        const div = document.createElement('div');
+        div.className = 'opt';
+        div.innerHTML = '<span class="key">'+(i+1)+'</span><span>'+label+'</span>';
+        const isCorrect = (label === 'True') === q.truth;
+        div.addEventListener('click', ()=> selectOption(div, label, isCorrect, q.truth ? 'True':'False'));
+        qOptions.appendChild(div);
+      });
+    }
+  }
+
+  function selectOption(el, chosen, isCorrect, correctLabel){
+    if (qOptions.classList.contains('answered')) return;
+    qOptions.classList.add('answered');
+    Array.from(qOptions.children).forEach(c=> c.classList.add('locked'));
+    el.classList.add('selected');
+    if (isCorrect){
+      el.classList.add('correct');
+      state.score++;
+    } else {
+      el.classList.add('wrong');
+      Array.from(qOptions.children).forEach(c=>{
+        if (c.querySelector('span:last-child').textContent === String(correctLabel)) c.classList.add('correct');
+      });
+    }
+    state.answers.push({ index: state.current, chosen, correct: isCorrect });
+    quizScore.textContent = 'Score ' + state.score;
+    nextBtn.disabled = false;
+  }
+
+  document.addEventListener('keydown', e=>{
+    if (!document.getElementById('screen-quiz').classList.contains('active')) return;
+    if (['1','2','3','4'].includes(e.key)){
+      const idx = parseInt(e.key,10)-1;
+      const opt = qOptions.children[idx];
+      if (opt && !qOptions.classList.contains('answered')) opt.click();
+    } else if (e.key === 'Enter' && !nextBtn.disabled){
+      nextBtn.click();
+    }
+  });
+
+  nextBtn.addEventListener('click', ()=>{
+    qOptions.classList.remove('answered');
+    if (state.current < state.quiz.length - 1){
+      state.current++;
+      renderQuestion();
+    } else {
+      showResults();
+    }
+  });
+
+  /* ---------------- Results ---------------- */
+  const scoreRing = document.getElementById('scoreRing');
+  const scoreHeadline = document.getElementById('scoreHeadline');
+  const scoreSub = document.getElementById('scoreSub');
+  const reviewList = document.getElementById('reviewList');
+
+  function showResults(){
+    showScreen('screen-results');
+    const total = state.quiz.length;
+    const pct = Math.round((state.score/total)*100);
+    scoreRing.style.setProperty('--pct', pct);
+    scoreRing.setAttribute('data-label', pct + '%');
+    scoreSub.textContent = 'You got ' + state.score + ' of ' + total + ' right.';
+    scoreHeadline.textContent = pct >= 85 ? 'Excellent work' : pct >= 60 ? 'Solid effort' : 'Worth another pass';
+
+    reviewList.innerHTML = '';
+    state.quiz.forEach((q, i)=>{
+      const ans = state.answers.find(a=>a.index===i);
+      const sentenceHtml = q.displayWords.map(w=>{
+        if (w === '___BLANK___') return '<b style="color:var(--sage)">' + escapeHtml(q.answer) + '</b>';
+        return escapeHtml(w);
+      }).join(' ');
+      const div = document.createElement('div');
+      div.className = 'review-item';
+      const okClass = ans && ans.correct ? 'ok' : 'bad';
+      const okText = ans && ans.correct ? 'Correct' : 'Missed';
+      let answerLine = '';
+      if (q.type === 'mcq'){
+        answerLine = ans && ans.correct
+          ? '<b>' + escapeHtml(q.answer) + '</b>'
+          : '<span class="wrong-ans">' + escapeHtml(ans ? ans.chosen : '—') + '</span> → <b>' + escapeHtml(q.answer) + '</b>';
+      } else {
+        const correctLabel = q.truth ? 'True' : 'False';
+        answerLine = ans && ans.correct
+          ? '<b>' + correctLabel + '</b>'
+          : '<span class="wrong-ans">' + escapeHtml(ans ? ans.chosen : '—') + '</span> → <b>' + correctLabel + '</b>';
+      }
+      div.innerHTML =
+        '<div class="rmeta"><span>Q'+String(i+1).padStart(2,'0')+' · page '+q.page+'</span><span class="tag '+okClass+'">'+okText+'</span></div>' +
+        '<div class="rq">' + sentenceHtml + '</div>' +
+        '<div class="ra">Answer: ' + answerLine + '</div>';
+      reviewList.appendChild(div);
+    });
+  }
+
+  document.getElementById('retakeBtn').addEventListener('click', ()=>{
+    const quiz = buildQuiz(state.sentences, state.freq, state.termPool, state.qCount, state.typeMode, state.difficulty);
+    state.quiz = quiz.length ? quiz : state.quiz;
+    launchQuiz();
+  });
+
+  document.getElementById('newPdfBtn').addEventListener('click', ()=>{
+    state.file = null;
+    fileInput.value = '';
+    dzTitle.textContent = 'Drop your PDF here';
+    dzSub.textContent = 'or click to browse — text stays on this device';
+    filePillWrap.innerHTML = '';
+    generateBtn.disabled = true;
+    showScreen('screen-upload');
+  });
+
+})();
+</script>
+</body>
+</html>
